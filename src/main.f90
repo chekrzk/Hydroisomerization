@@ -7,10 +7,12 @@ program hydroiso_v1
   use kinetics, only: kinetic_parameters, initialize_kinetics
   use stoichiometry, only: build_stoichiometric_matrix
   use knudsen, only: effective_knudsen_diffusivity
+  use liquid_diffusion, only: effective_liquid_diffusivity
   use pellet_1d, only: initialize_pellet_model, pellet_mesh, volume_average_concentration, &
                        volume_average_rates, surface_fluxes, minimum_concentration, pellet_rhs
   use cvode_backend, only: cvode_solver, create_cvode_solver
-  use output_io, only: output_files, open_outputs, write_snapshot, write_statistics, close_outputs
+  use output_io, only: output_files, open_outputs, write_snapshot, write_statistics, &
+                       write_diffusivities, close_outputs
   implicit none
 
   type(simulation_config) :: cfg
@@ -44,10 +46,21 @@ program hydroiso_v1
   if (cfg%radius <= 0.0_dp) error stop 'pellet radius must be positive.'
   if (cfg%tortuosity <= 0.0_dp) error stop 'tortuosity must be positive.'
 
-  do i = 1, ns
-    diffusivity(i) = effective_knudsen_diffusivity(cfg%pore_radius, cfg%temperature, &
-                                                   cfg%molar_mass(i), cfg%porosity, cfg%tortuosity)
-  end do
+  select case (trim(cfg%diffusion_model))
+  case ('knudsen')
+    do i = 1, ns
+      diffusivity(i) = effective_knudsen_diffusivity(cfg%pore_radius, cfg%temperature, &
+                                                     cfg%molar_mass(i), cfg%porosity, cfg%tortuosity)
+    end do
+  case ('liquid_molecular')
+    do i = 1, ns
+      diffusivity(i) = effective_liquid_diffusivity(cfg%bulk_diffusivity_reference(i), &
+        cfg%diffusivity_reference_temperature, cfg%solvent_viscosity_reference, &
+        cfg%temperature, cfg%solvent_viscosity, cfg%porosity, cfg%tortuosity)
+    end do
+  case default
+    error stop 'Unsupported diffusion model in Fortran core.'
+  end select
   kinetic_model = initialize_kinetics(cfg%temperature, cfg%ln_k0_forward, cfg%activation_forward, &
                                       cfg%ln_k0_reverse, cfg%activation_reverse, cfg%reversible, &
                                       cfg%acid_activity, cfg%concentration_reference)
@@ -62,6 +75,7 @@ program hydroiso_v1
   end do
 
   call open_outputs(trim(output_directory), files)
+  call write_diffusivities(trim(output_directory), diffusivity)
   call calculate_observables()
   call write_current_snapshot(cfg%t_start)
   solver = create_cvode_solver(state, cfg)

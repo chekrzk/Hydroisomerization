@@ -10,6 +10,8 @@ import pandas as pd
 from scipy.linalg import solve_banded
 from scipy.special import ive
 
+from .results import first_order_cylinder_eta
+
 
 def create_plots(run_directory: Path, config: dict) -> list[Path]:
     plot_dir = run_directory / "plots"
@@ -97,7 +99,7 @@ def create_plots(run_directory: Path, config: dict) -> list[Path]:
 def _thiele_diagnostic(run_directory: Path, plot_dir: Path) -> Path:
     phi = np.logspace(-3, 2, 80)
     analytical = 2.0*ive(1, phi)/(phi*ive(0, phi))
-    numerical = np.array([_first_order_cylinder_eta(value, 200) for value in phi])
+    numerical = np.array([first_order_cylinder_eta(value, 200) for value in phi])
     relative_error = np.abs(numerical-analytical)/np.maximum(np.abs(analytical), 1.0e-15)
     pd.DataFrame({
         "phi": phi,
@@ -117,24 +119,7 @@ def _thiele_diagnostic(run_directory: Path, plot_dir: Path) -> Path:
 
 
 def _first_order_cylinder_eta(phi: float, cells: int) -> float:
-    dr = 1.0/cells
-    faces = np.arange(cells+1, dtype=float)*dr
-    areas = 2.0*np.pi*faces
-    volumes = np.pi*(faces[1:]**2-faces[:-1]**2)
-    banded = np.zeros((3, cells))
-    rhs = np.zeros(cells)
-    for j in range(cells):
-        g_left = 0.0 if j == 0 else areas[j]/dr
-        g_right = areas[j+1]/dr if j < cells-1 else areas[j+1]/(0.5*dr)
-        banded[1, j] = -(g_left+g_right+phi*phi*volumes[j])
-        if j > 0:
-            banded[2, j-1] = g_left
-        if j < cells-1:
-            banded[0, j+1] = g_right
-        else:
-            rhs[j] = -g_right
-    concentration = solve_banded((1, 1), banded, rhs)
-    return float(np.sum(concentration*volumes)/np.sum(volumes))
+    return first_order_cylinder_eta(phi, cells)
 
 
 def _resolve_species(requested: list[str], columns: list[str]) -> list[str]:

@@ -28,7 +28,8 @@ model_warnings:
   - Apparent article kinetics are not intrinsic kinetics.
   - The article uses mole fractions and conditional contact time, not physical pellet time.
   - Explicit diffusion plus article kinetics is a demo architecture case only.
-  - Gas-phase Knudsen transport is a demo assumption; the experiment used a gas-liquid feed.
+  - Liquid-filled-pore molecular diffusion is estimated from literature data; pore constriction is not resolved in V1.
+  - Feed mole fractions from the apparent kinetic model are not liquid-phase equilibrium concentrations.
   - The V1 long-cylinder geometry is approximate because exact pellet dimensions are unavailable.
 
 provenance_templates:
@@ -75,10 +76,12 @@ conditions:
     <<: *article_conditions
     comment: "The article describes a gas-liquid feed mixture."
   pellet_phase_model:
-    value: gas_demo_approximation
+    value: liquid_filled_pores
     unit: "1"
-    <<: *demo
-    comment: "Only for exercising the Knudsen provider; not a validated phase model."
+    source_type: estimated
+    source_reference: "Gas-liquid feed in Koledina et al. (2026); hydrocarbon-rich pore phase assumed for V1"
+    uncertainty: null
+    comment: "V1 assumption. A gas-liquid saturation/VLE model is still required for a final scientific model."
 
 pellet:
   geometry: long_cylinder_1d_approximation
@@ -264,26 +267,73 @@ kinetics:
       # Reverse reaction 15 is intentionally absent and forbidden.
 
 diffusion:
-  model: knudsen
-  phase_compatibility: gas_demo_only
+  model: liquid_molecular
+  phase_compatibility: liquid_filled_pores
   calculate_effective_diffusivity: true
-  formula: "Deff_i=(porosity/tortuosity)*(2/3)*pore_radius*sqrt(8*R*T/(pi*M_i))"
-  reference_effective_diffusivity:
-    C1:  {value: 6.12946e-8, unit: m^2/s, <<: *calculated}
-    C2:  {value: 6.12946e-8, unit: m^2/s, <<: *calculated}
-    C3:  {value: 6.12946e-8, unit: m^2/s, <<: *calculated}
-    C4:  {value: 6.49612e-7, unit: m^2/s, <<: *calculated}
-    C5:  {value: 1.20986e-7, unit: m^2/s, <<: *calculated}
-    C6:  {value: 7.73236e-8, unit: m^2/s, <<: *calculated}
-    C7:  {value: 6.15685e-8, unit: m^2/s, <<: *calculated}
-    C8:  {value: 6.14304e-8, unit: m^2/s, <<: *calculated}
-    C9:  {value: 6.14304e-8, unit: m^2/s, <<: *calculated}
-    C10: {value: 6.14304e-8, unit: m^2/s, <<: *calculated}
-    C11: {value: 1.23134e-7, unit: m^2/s, <<: *calculated}
-    C12: {value: 7.75995e-8, unit: m^2/s, <<: *calculated}
-    C13: {value: 6.15685e-8, unit: m^2/s, <<: *calculated}
-    C14: {value: 6.15685e-8, unit: m^2/s, <<: *calculated}
-    C15: {value: 7.78783e-8, unit: m^2/s, <<: *calculated}
+  formula: "Dbulk_i(T)=Dref_i*(T/Tref)*(mu_ref/mu(T)); Deff_i=(porosity/tortuosity)*Dbulk_i(T)"
+  reference_temperature:
+    value: 564.0
+    unit: K
+    source_type: literature
+    source_reference: "Matthews, Rodden, Akgerman, J. Chem. Eng. Data 32 (1987) 319-322, DOI 10.1021/je00049a012"
+    uncertainty: 1.0
+    comment: "Nearest published high-temperature liquid n-hexadecane diffusion dataset."
+  reference_viscosity:
+    value: 2.0e-4
+    unit: Pa*s
+    source_type: estimated
+    source_reference: "Log-linear interpolation of Sanchez-Vicente et al. (2019) ThermoML data at about 3 MPa"
+    uncertainty: null
+    comment: "Recalculated automatically at reference_temperature."
+  solvent_viscosity:
+    model: tabulated_log_linear
+    value: 1.7e-4
+    unit: Pa*s
+    source_type: literature
+    source_reference: "Sanchez-Vicente et al., J. Chem. Eng. Data 64 (2019) 706-712, DOI 10.1021/acs.jced.8b00930; NIST ThermoML"
+    uncertainty: 0.05
+    comment: "Recalculated automatically at the configured temperature; table is near 3 MPa."
+    table:
+      - {temperature_K: 323.7, viscosity_Pa_s: 1.904e-3}
+      - {temperature_K: 373.9, viscosity_Pa_s: 9.15e-4}
+      - {temperature_K: 422.9, viscosity_Pa_s: 5.57e-4}
+      - {temperature_K: 472.1, viscosity_Pa_s: 3.71e-4}
+      - {temperature_K: 521.9, viscosity_Pa_s: 2.60e-4}
+      - {temperature_K: 572.1, viscosity_Pa_s: 1.92e-4}
+      - {temperature_K: 622.0, viscosity_Pa_s: 1.37e-4}
+      - {temperature_K: 673.6, viscosity_Pa_s: 9.7e-5}
+  reference_bulk_diffusivity:
+    C1:  {value: 9.0e-9, unit: m^2/s, source_type: estimated, source_reference: "Extrapolated from C8-C12 diffusion in liquid n-C16 at 564 K and 1.4-3.4 MPa", uncertainty: 0.30, comment: "n-C16/self-diffusion proxy."}
+    C2:  {value: 9.0e-9, unit: m^2/s, source_type: estimated, source_reference: "n-C16 proxy; branching correction unavailable", uncertainty: 0.35, comment: "mono-iso-C16 proxy."}
+    C3:  {value: 9.0e-9, unit: m^2/s, source_type: estimated, source_reference: "n-C16 proxy; branching correction unavailable", uncertainty: 0.40, comment: "multi-iso-C16 proxy."}
+    C4:  {value: 7.24e-8, unit: m^2/s, source_type: literature, source_reference: "Matthews et al. (1987), H2 in liquid n-C16, 564 K, 3.410 MPa", uncertainty: 0.030, comment: "Measured infinite-dilution diffusivity."}
+    C5:  {value: 1.8e-8, unit: m^2/s, source_type: estimated, source_reference: "Size scaling from high-temperature n-alkane diffusion data in liquid n-C16", uncertainty: 0.35, comment: "Representative C4 lump."}
+    C6:  {value: 1.15e-8, unit: m^2/s, source_type: estimated, source_reference: "Interpolated between C8 and C12 diffusion data in liquid n-C16", uncertainty: 0.25, comment: "Representative C10 lump."}
+    C7:  {value: 9.1e-9, unit: m^2/s, source_type: estimated, source_reference: "n-C16 hydrocarbon proxy", uncertainty: 0.30, comment: "C16 olefin proxy."}
+    C8:  {value: 9.0e-9, unit: m^2/s, source_type: estimated, source_reference: "n-C16 hydrocarbon proxy", uncertainty: 0.40, comment: "Formal ionic intermediate; continuum diffusivity is provisional."}
+    C9:  {value: 9.0e-9, unit: m^2/s, source_type: estimated, source_reference: "n-C16 hydrocarbon proxy", uncertainty: 0.40, comment: "Formal ionic intermediate; continuum diffusivity is provisional."}
+    C10: {value: 9.0e-9, unit: m^2/s, source_type: estimated, source_reference: "n-C16 hydrocarbon proxy", uncertainty: 0.40, comment: "Formal ionic intermediate; continuum diffusivity is provisional."}
+    C11: {value: 1.8e-8, unit: m^2/s, source_type: estimated, source_reference: "Size scaling from high-temperature n-alkane diffusion data in liquid n-C16", uncertainty: 0.35, comment: "Representative C4 olefin lump."}
+    C12: {value: 1.15e-8, unit: m^2/s, source_type: estimated, source_reference: "Interpolated between C8 and C12 diffusion data in liquid n-C16", uncertainty: 0.30, comment: "Representative C10 ionic lump."}
+    C13: {value: 9.1e-9, unit: m^2/s, source_type: estimated, source_reference: "n-C16 hydrocarbon proxy", uncertainty: 0.35, comment: "Branched C16 olefin proxy."}
+    C14: {value: 9.1e-9, unit: m^2/s, source_type: estimated, source_reference: "n-C16 hydrocarbon proxy", uncertainty: 0.40, comment: "Multiply branched C16 olefin proxy."}
+    C15: {value: 1.15e-8, unit: m^2/s, source_type: estimated, source_reference: "Interpolated between C8 and C12 diffusion data in liquid n-C16", uncertainty: 0.30, comment: "Representative C10 olefin lump."}
+  calculated_effective_diffusivity:
+    C1:  {value: 0.0, unit: m^2/s, <<: *calculated}
+    C2:  {value: 0.0, unit: m^2/s, <<: *calculated}
+    C3:  {value: 0.0, unit: m^2/s, <<: *calculated}
+    C4:  {value: 0.0, unit: m^2/s, <<: *calculated}
+    C5:  {value: 0.0, unit: m^2/s, <<: *calculated}
+    C6:  {value: 0.0, unit: m^2/s, <<: *calculated}
+    C7:  {value: 0.0, unit: m^2/s, <<: *calculated}
+    C8:  {value: 0.0, unit: m^2/s, <<: *calculated}
+    C9:  {value: 0.0, unit: m^2/s, <<: *calculated}
+    C10: {value: 0.0, unit: m^2/s, <<: *calculated}
+    C11: {value: 0.0, unit: m^2/s, <<: *calculated}
+    C12: {value: 0.0, unit: m^2/s, <<: *calculated}
+    C13: {value: 0.0, unit: m^2/s, <<: *calculated}
+    C14: {value: 0.0, unit: m^2/s, <<: *calculated}
+    C15: {value: 0.0, unit: m^2/s, <<: *calculated}
 
 bulk:
   boundary_condition: fixed_surface_concentration

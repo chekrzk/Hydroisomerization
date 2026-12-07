@@ -13,6 +13,7 @@ set(HYDROISO_CORE_SOURCES
   src/chemistry/arrhenius.f90
   src/chemistry/kinetics.f90
   src/transport/knudsen.f90
+  src/transport/liquid_diffusion.f90
   src/numerics/fvm_1d.f90
   src/pellet/pellet_1d.f90
   src/pellet/effectiveness.f90

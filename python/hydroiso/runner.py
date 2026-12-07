@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import dump_normalized, normalized_hash, write_fortran_namelist
-from .plots import create_plots
+from .results import ensure_derived_tables
 
 
 def build_project(root: Path, build_directory: Path) -> Path:
@@ -29,13 +29,14 @@ def build_project(root: Path, build_directory: Path) -> Path:
 
 def execute(
     root: Path, data: dict[str, Any], build_directory: Path, skip_build: bool = False,
-    make_plots: bool = True,
+    make_plots: bool = False,
 ) -> Path:
     digest = normalized_hash(data)
     source_digest = _source_hash(root)
     run_directory = root / data["output"]["root_directory"] / f"{data['run_name']}_{digest}_{source_digest}"
     if run_directory.exists() and not data["output"].get("overwrite_existing_run", False):
         if (run_directory / "run_complete.json").exists():
+            ensure_derived_tables(run_directory, data)
             return run_directory
         raise RuntimeError(f"Incomplete run directory already exists: {run_directory}")
     run_directory.mkdir(parents=True, exist_ok=True)
@@ -54,7 +55,8 @@ def execute(
             f"Fortran calculation failed with code {completed.returncode}. "
             f"See {run_directory / 'stderr.log'}"
         )
-    plot_paths = create_plots(run_directory, data) if make_plots else []
+    ensure_derived_tables(run_directory, data)
+    table_paths = sorted(run_directory.glob("*.csv"))
     metadata = {
         "schema_version": data["schema_version"],
         "model_version": data["model_version"],
@@ -63,7 +65,8 @@ def execute(
         "source_hash": source_digest,
         "elapsed_seconds": time.time()-started,
         "warning": "RESULTS ARE NOT EXPERIMENTALLY VALIDATED" if data["run_mode"] == "demo" else None,
-        "plots": [path.name for path in plot_paths],
+        "tables": [path.name for path in table_paths],
+        "plots": [],
     }
     (run_directory / "run_complete.json").write_text(
         json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -75,7 +78,11 @@ def _source_hash(root: Path) -> str:
     digest = hashlib.sha256()
     paths = [root / "CMakeLists.txt"]
     paths.extend(sorted((root / "src").rglob("*.f90")))
-    paths.extend(sorted((root / "python" / "hydroiso").glob("*.py")))
+    # Only files capable of changing the numerical result belong in this hash.
+    # Dashboard/chart-only edits must not invalidate an otherwise identical run.
+    paths.extend(root / "python" / "hydroiso" / name for name in (
+        "config.py", "runner.py", "results.py",
+    ))
     for path in paths:
         digest.update(path.relative_to(root).as_posix().encode("utf-8"))
         digest.update(path.read_bytes())
@@ -111,7 +118,6 @@ def execute_grid_convergence(
     with path.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
         writer.writeheader(); writer.writerows(rows)
-    _plot_grid_convergence(path, parent_run / "plots" / "grid_convergence.png")
     return path
 
 
@@ -121,21 +127,6 @@ def _final_conversion(run_directory: Path) -> float:
     initial = float(rows[0]["n-C16H34"])
     final = float(rows[-1]["n-C16H34"])
     return 1.0-final/initial
-
-
-def _plot_grid_convergence(csv_path: Path, output_path: Path) -> None:
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    with csv_path.open("r", encoding="utf-8", newline="") as stream:
-        rows = list(csv.DictReader(stream))
-    grids = [int(row["radial_cells"]) for row in rows]
-    changes = [float(row["relative_change"]) for row in rows]
-    fig, axis = plt.subplots(figsize=(7, 4.5))
-    axis.semilogy(grids[1:], changes[1:], marker="o")
-    axis.set(xlabel="radial cells", ylabel="relative change in final conversion")
-    axis.grid(True, which="both", alpha=0.3)
-    fig.tight_layout(); fig.savefig(output_path, dpi=160); plt.close(fig)
 
 
 def _run(command: list[str], cwd: Path) -> None:

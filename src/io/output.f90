@@ -6,7 +6,7 @@ module output_io
   use model_types, only: solver_stats
   implicit none
   private
-  public :: output_files, open_outputs, write_snapshot, write_statistics, close_outputs
+  public :: output_files, open_outputs, write_snapshot, write_statistics, write_diffusivities, close_outputs
 
   type :: output_files
     integer :: profiles = -1
@@ -104,6 +104,19 @@ contains
     write(unit,'(a,es24.16e3)') 'minimum_concentration,', min_concentration
     close(unit)
   end subroutine write_statistics
+
+  subroutine write_diffusivities(directory, diffusivity)
+    character(len=*), intent(in) :: directory
+    real(dp), intent(in) :: diffusivity(ns)
+    integer :: unit, i
+    open(newunit=unit, file=trim(directory)//'/effective_diffusivities.csv', &
+         status='replace', action='write')
+    write(unit,'(a)') 'species,effective_diffusivity_m2_s'
+    do i = 1, ns
+      write(unit,'(a,a,es24.16e3)') trim(species_names(i)), ',', diffusivity(i)
+    end do
+    close(unit)
+  end subroutine write_diffusivities
 
   subroutine close_outputs(files)
     type(output_files), intent(inout) :: files

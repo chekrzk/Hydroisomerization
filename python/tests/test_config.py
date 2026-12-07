@@ -53,6 +53,20 @@ class ConfigTests(unittest.TestCase):
             2.0*vpore/changed["pellet"]["bet_surface_area"]["value"],
         )
 
+    def test_liquid_diffusion_is_recalculated_with_temperature(self) -> None:
+        baseline_viscosity = self.config["diffusion"]["solvent_viscosity"]["value"]
+        baseline_deff = self.config["diffusion"]["calculated_effective_diffusivity"]["C1"]["value"]
+        changed = apply_overrides(self.config, ["conditions.temperature.value=613.15"])
+        self.assertLess(changed["diffusion"]["solvent_viscosity"]["value"], baseline_viscosity)
+        self.assertGreater(
+            changed["diffusion"]["calculated_effective_diffusivity"]["C1"]["value"],
+            baseline_deff,
+        )
+
+    def test_knudsen_is_rejected_for_liquid_filled_pores(self) -> None:
+        with self.assertRaises(ConfigurationError):
+            apply_overrides(self.config, ["diffusion.model=knudsen"])
+
     def test_hydrogen_pretreated_initial_state(self) -> None:
         changed = apply_overrides(self.config, ["initial_conditions.model=hydrogen_pretreated"])
         with tempfile.TemporaryDirectory() as directory:
@@ -69,6 +83,16 @@ class ConfigTests(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
         self.assertIn("activation_forward", text)
         self.assertIn("2.18404800000000017d+05", text)
+        self.assertIn("diffusion_model = 'liquid_molecular'", text)
+        self.assertIn("bulk_diffusivity_reference", text)
+
+    def test_run_name_cannot_escape_results_directory(self) -> None:
+        with self.assertRaises(ConfigurationError):
+            apply_overrides(self.config, ["run_name=../outside"])
+
+    def test_time_output_interval_must_be_positive(self) -> None:
+        with self.assertRaises(ConfigurationError):
+            apply_overrides(self.config, ["numerics.time.output_interval.value=0"])
 
 
 if __name__ == "__main__":

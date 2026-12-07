@@ -72,6 +72,23 @@ def normalize_derived(data: dict[str, Any]) -> dict[str, Any]:
         float(kinetics["acid_sites"]["bronsted_inventory"]["value"])
         * float(pellet["particle_density"]["value"])
     )
+    diffusion = result["diffusion"]
+    if diffusion["model"] == "liquid_molecular":
+        table = diffusion["solvent_viscosity"]["table"]
+        temperature = float(result["conditions"]["temperature"]["value"])
+        reference_temperature = float(diffusion["reference_temperature"]["value"])
+        viscosity = _log_linear_table_value(table, temperature)
+        reference_viscosity = _log_linear_table_value(table, reference_temperature)
+        diffusion["solvent_viscosity"]["value"] = viscosity
+        diffusion["reference_viscosity"]["value"] = reference_viscosity
+        factor = (temperature/reference_temperature)*(reference_viscosity/viscosity)
+        geometry_factor = float(pellet["porosity"]["value"])/float(pellet["tortuosity"]["value"])
+        for i in range(1, 16):
+            key = f"C{i}"
+            d_reference = float(diffusion["reference_bulk_diffusivity"][key]["value"])
+            diffusion["calculated_effective_diffusivity"][key]["value"] = (
+                geometry_factor*d_reference*factor
+            )
     return result
 
 
@@ -88,6 +105,11 @@ def validate_config(data: dict[str, Any]) -> None:
         raise ConfigurationError("This runner implements model_version: V1 only.")
     if data["run_mode"] not in {"demo", "scientific"}:
         raise ConfigurationError("run_mode must be demo or scientific.")
+    run_name = data.get("run_name")
+    if not isinstance(run_name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", run_name):
+        raise ConfigurationError(
+            "run_name must contain 1-80 Latin letters, digits, dots, underscores or hyphens."
+        )
     if data["run_mode"] == "scientific" and _contains_source_type(data, "temporary_demo"):
         raise ConfigurationError("scientific mode forbids temporary_demo parameters.")
     if len(data["species"]) != 15 or set(data["species"]) != {f"C{i}" for i in range(1, 16)}:
@@ -114,8 +136,25 @@ def validate_config(data: dict[str, Any]) -> None:
     nr = int(data["numerics"]["spatial"]["radial_cells"])
     if nr < 2:
         raise ConfigurationError("radial_cells must be at least 2.")
-    if data["diffusion"]["model"] != "knudsen":
-        raise ConfigurationError("The first V1 implementation currently supports diffusion.model: knudsen.")
+    diffusion_model = data["diffusion"]["model"]
+    if diffusion_model not in {"knudsen", "liquid_molecular"}:
+        raise ConfigurationError("diffusion.model must be knudsen or liquid_molecular.")
+    pellet_phase = data["conditions"]["pellet_phase_model"]["value"]
+    if diffusion_model == "knudsen" and pellet_phase != "gas":
+        raise ConfigurationError("Knudsen diffusion requires conditions.pellet_phase_model.value: gas.")
+    if diffusion_model == "liquid_molecular":
+        if pellet_phase != "liquid_filled_pores":
+            raise ConfigurationError(
+                "liquid_molecular diffusion requires pellet_phase_model.value: liquid_filled_pores."
+            )
+        _positive(data["diffusion"]["reference_temperature"]["value"], "diffusion.reference_temperature")
+        _positive(data["diffusion"]["reference_viscosity"]["value"], "diffusion.reference_viscosity")
+        _positive(data["diffusion"]["solvent_viscosity"]["value"], "diffusion.solvent_viscosity")
+        for i in range(1, 16):
+            _positive(
+                data["diffusion"]["reference_bulk_diffusivity"][f"C{i}"]["value"],
+                f"diffusion.reference_bulk_diffusivity.C{i}",
+            )
     initial_model = data["initial_conditions"]["model"]
     if initial_model not in {"bulk_equilibrated", "hydrogen_pretreated", "user_defined"}:
         raise ConfigurationError("Unsupported initial_conditions.model.")
@@ -124,6 +163,13 @@ def validate_config(data: dict[str, Any]) -> None:
     simulation_mode = data["numerics"]["time"]["mode"]
     if simulation_mode not in {"transient", "steady"}:
         raise ConfigurationError("numerics.time.mode must be transient or steady.")
+    time = data["numerics"]["time"]
+    start_time = float(time["start_time"]["value"])
+    end_time = float(time["end_time"]["value"])
+    if end_time <= start_time:
+        raise ConfigurationError("numerics.time.end_time must be greater than start_time.")
+    _positive(time["output_interval"]["value"], "numerics.time.output_interval")
+    _positive(data["numerics"]["solver"]["max_step"]["value"], "numerics.solver.max_step")
     if data["numerics"]["solver"]["linear_solver"] != "dense":
         raise ConfigurationError("The current CVODE backend supports linear_solver: dense.")
     for key in ("C1", "C4"):
@@ -167,6 +213,7 @@ def write_fortran_namelist(data: dict[str, Any], path: Path) -> None:
         "run_mode": _quote(data["run_mode"]),
         "run_name": _quote(data["run_name"]),
         "simulation_mode": _quote(time["mode"]),
+        "diffusion_model": _quote(data["diffusion"]["model"]),
         "nr": int(numerics["spatial"]["radial_cells"]),
         "temperature": float(data["conditions"]["temperature"]["value"]),
         "pressure": float(data["conditions"]["pressure"]["value"]),
@@ -174,6 +221,15 @@ def write_fortran_namelist(data: dict[str, Any], path: Path) -> None:
         "porosity": float(data["pellet"]["porosity"]["value"]),
         "tortuosity": float(data["pellet"]["tortuosity"]["value"]),
         "pore_radius": float(data["pellet"]["pore_radius"]["value"]),
+        "diffusivity_reference_temperature": float(
+            data["diffusion"].get("reference_temperature", {"value": 1.0})["value"]
+        ),
+        "solvent_viscosity_reference": float(
+            data["diffusion"].get("reference_viscosity", {"value": 1.0})["value"]
+        ),
+        "solvent_viscosity": float(
+            data["diffusion"].get("solvent_viscosity", {"value": 1.0})["value"]
+        ),
         "acid_activity": float(data["kinetics"]["acid_sites"]["activity"]["value"]),
         "concentration_reference": float(data["kinetics"]["demo_embedding"]["normalization_concentration"]["value"]),
         "t_start": float(time["start_time"]["value"]),
@@ -191,8 +247,13 @@ def write_fortran_namelist(data: dict[str, Any], path: Path) -> None:
     }
     for key, value in scalar_values.items():
         lines.append(f"  {key} = {_fortran_scalar(value)}")
+    bulk_diffusivity_reference = [
+        float(data["diffusion"].get("reference_bulk_diffusivity", {}).get(f"C{i}", {"value": 0.0})["value"])
+        for i in range(1, 16)
+    ]
     for key, values in {
         "molar_mass": molar_mass,
+        "bulk_diffusivity_reference": bulk_diffusivity_reference,
         "c_bulk": bulk,
         "c_initial": initial,
         "ln_k0_forward": ln_f,
@@ -238,6 +299,26 @@ def _contains_source_type(node: Any, source_type: str) -> bool:
     if isinstance(node, list):
         return any(_contains_source_type(value, source_type) for value in node)
     return False
+
+
+def _log_linear_table_value(table: list[dict[str, Any]], temperature: float) -> float:
+    points = sorted(
+        (float(item["temperature_K"]), float(item["viscosity_Pa_s"])) for item in table
+    )
+    if len(points) < 2:
+        raise ConfigurationError("diffusion.solvent_viscosity.table needs at least two points.")
+    if temperature < points[0][0] or temperature > points[-1][0]:
+        raise ConfigurationError(
+            f"Temperature {temperature:g} K is outside the liquid-viscosity table "
+            f"[{points[0][0]:g}, {points[-1][0]:g}] K."
+        )
+    for (t0, mu0), (t1, mu1) in zip(points, points[1:]):
+        if t0 <= temperature <= t1:
+            if mu0 <= 0.0 or mu1 <= 0.0:
+                raise ConfigurationError("Liquid-viscosity table values must be positive.")
+            fraction = (temperature-t0)/(t1-t0)
+            return math.exp(math.log(mu0)+fraction*(math.log(mu1)-math.log(mu0)))
+    raise AssertionError("Viscosity interpolation interval was not found.")
 
 
 def _positive(value: Any, name: str) -> None:

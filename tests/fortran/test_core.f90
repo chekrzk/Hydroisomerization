@@ -6,6 +6,7 @@ program test_core
   use arrhenius, only: rate_constant_from_log_prefactor
   use kinetics, only: kinetic_parameters, initialize_kinetics
   use knudsen, only: effective_knudsen_diffusivity
+  use liquid_diffusion, only: scale_liquid_diffusivity, effective_liquid_diffusivity
   use fvm_1d, only: radial_mesh, build_uniform_cylindrical_mesh
   use pellet_1d, only: initialize_pellet_model, pellet_rhs
   use effectiveness, only: cylindrical_effectiveness, cylindrical_first_order_fvm_eta
@@ -26,6 +27,13 @@ program test_core
   deff = effective_knudsen_diffusivity(2.692307692e-9_dp, 593.15_dp, 0.22644_dp, &
                                        0.435028249_dp, 3.0_dp)
   call assert_close(deff, 6.12946375e-8_dp, 3.0e-7_dp, 'Knudsen reference value')
+  call assert_close(scale_liquid_diffusivity(72.4e-9_dp, 564.0_dp, 2.01e-4_dp, &
+                    593.15_dp, 1.67e-4_dp), 9.164390431902152e-8_dp, 1.0e-15_dp, &
+                    'Liquid diffusivity follows T/mu scaling')
+  deff = effective_liquid_diffusivity(72.4e-9_dp, 564.0_dp, 2.01e-4_dp, &
+                                      593.15_dp, 1.67e-4_dp, 0.435028249_dp, 3.0_dp)
+  call assert_close(deff, 1.3289229075809155e-8_dp, 1.0e-15_dp, &
+                    'Liquid effective diffusivity includes porosity and tortuosity')
 
   mesh = build_uniform_cylindrical_mesh(20, 1.5e-3_dp)
   call assert_close(sum(mesh%volume), pi*(1.5e-3_dp)**2, 1.0e-14_dp, 'FVM volumes conserve cylinder volume')
