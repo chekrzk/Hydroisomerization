@@ -6,3 +6,8 @@ __pycache__/
 *.mod
 *.smod
 /output
+
+# Local article drafts, reference scans and generated artifacts
+/tmp/
+/docs/*
+!/docs/liquid_diffusion.md
