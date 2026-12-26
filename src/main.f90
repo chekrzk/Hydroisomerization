@@ -3,7 +3,8 @@ program hydroiso_v1
   use kinds, only: dp
   use species, only: ns
   use model_types, only: simulation_config, solver_stats
-  use config_io, only: read_simulation_config
+  use cli, only: parse_arguments
+  use output_io, only: write_constants, write_diagnostics
   use kinetics, only: kinetic_parameters, initialize_kinetics
   use stoichiometry, only: build_stoichiometric_matrix
   use knudsen, only: effective_knudsen_diffusivity
@@ -20,24 +21,24 @@ program hydroiso_v1
   type(cvode_solver) :: solver
   type(solver_stats) :: stats
   type(output_files) :: files
-  character(len=512) :: config_path, output_directory
+  character(len=:), allocatable :: output_directory, action
   real(dp) :: diffusivity(ns), average(ns), average_rates(ns), surface_rates(ns), flux(ns)
   real(dp) :: average_sources(ns), balance_residuals(ns), average_rhs(ns)
   real(dp) :: derivative_average(ns), nu(ns,ns)
   real(dp) :: current_time, target_time, cmin
   real(c_double), allocatable, target :: state(:)
   real(dp), allocatable :: derivative_state(:)
-  integer :: i, j, k, narg
+  integer :: i, j, k, sample
   logical :: steady_converged
 
-  narg = command_argument_count()
-  if (narg /= 2) then
-    write(*,'(a)') 'Usage: hydroiso_v1 <generated_config.nml> <output_directory>'
-    error stop 2
+  call parse_arguments(cfg, action, output_directory)
+  kinetic_model = initialize_kinetics(cfg%temperature, cfg%ln_k0_forward, cfg%activation_forward, &
+                                      cfg%ln_k0_reverse, cfg%activation_reverse, cfg%reversible, &
+                                      cfg%acid_activity, cfg%concentration_reference)
+  if (action == 'arrhenius') then
+    call write_constants(kinetic_model)
+    stop
   end if
-  call get_command_argument(1, config_path)
-  call get_command_argument(2, output_directory)
-  call read_simulation_config(trim(config_path), cfg)
 
   if (trim(cfg%run_mode) == 'demo') then
     write(*,'(a)') 'WARNING: RESULTS ARE NOT EXPERIMENTALLY VALIDATED'
@@ -61,9 +62,10 @@ program hydroiso_v1
   case default
     error stop 'Unsupported diffusion model in Fortran core.'
   end select
-  kinetic_model = initialize_kinetics(cfg%temperature, cfg%ln_k0_forward, cfg%activation_forward, &
-                                      cfg%ln_k0_reverse, cfg%activation_reverse, cfg%reversible, &
-                                      cfg%acid_activity, cfg%concentration_reference)
+  if (action == 'diffusion') then
+    call write_diffusivities(output_directory, diffusivity)
+    stop
+  end if
   call initialize_pellet_model(cfg%nr, cfg%radius, diffusivity, cfg%c_bulk, kinetic_model)
   nu = build_stoichiometric_matrix()
 
@@ -84,6 +86,7 @@ program hydroiso_v1
   if (trim(cfg%simulation_mode) == 'steady') then
     cfg%t_end = cfg%steady_maximum_time
   end if
+  sample = 1
   target_time = min(cfg%t_start + cfg%output_interval, cfg%t_end)
   do while (current_time < cfg%t_end - 10.0_dp*epsilon(cfg%t_end))
     call solver%advance(target_time, current_time)
@@ -96,13 +99,17 @@ program hydroiso_v1
         exit
       end if
     end if
-    target_time = min(target_time + cfg%output_interval, cfg%t_end)
+    sample = sample + 1
+    target_time = min(cfg%t_start + sample*cfg%output_interval, cfg%t_end)
+    if (cfg%t_end-target_time < 8*spacing(cfg%t_end)) target_time = cfg%t_end
+    if (target_time <= current_time .and. current_time < cfg%t_end) error stop 'Time increment too small'
   end do
   call solver%statistics(stats)
   cmin = minimum_concentration(state)
   call write_statistics(trim(output_directory), stats, cmin)
   call solver%finalize()
   call close_outputs(files)
+  if (action == 'simulate') call write_diagnostics(output_directory)
   write(*,'(a,i0)') 'CVODE steps: ', stats%steps
   write(*,'(a,es12.4)') 'Minimum concentration: ', cmin
   if (trim(cfg%simulation_mode) == 'steady') then

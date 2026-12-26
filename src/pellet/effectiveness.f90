@@ -20,7 +20,8 @@ contains
     real(dp), intent(in) :: x
     real(dp) :: ratio, sum0, sum1, term0, term1, q
     integer :: k
-    if (x > 20.0_dp) then
+    ! Use the convergent series throughout the diagnostic interval [0.001,100].
+    if (x > 100.0_dp) then
       ! Asymptotic ratio; avoids overflow of I0 and I1 for large Thiele moduli.
       ratio = 1.0_dp - 0.5_dp/x - 0.125_dp/(x*x)
       return

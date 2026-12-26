@@ -8,6 +8,8 @@ module output_io
   private
   public :: output_files, open_outputs, write_snapshot, write_statistics, write_diffusivities, close_outputs
 
+  public :: write_constants, write_diagnostics
+
   type :: output_files
     integer :: profiles = -1
     integer :: averages = -1
@@ -127,4 +129,29 @@ contains
     if (files%sources /= -1) close(files%sources)
     if (files%balances /= -1) close(files%balances)
   end subroutine close_outputs
+  subroutine write_constants(p)
+    use kinetics, only: kinetic_parameters
+    type(kinetic_parameters), intent(in) :: p
+    integer :: j
+    write(*,'(a)') 'reaction,k_forward_per_min,k_reverse_per_min'
+    do j=1,ns
+      write(*,'(i0,2(",",es24.16e3))') j,p%k_forward(j),p%k_reverse(j)
+    end do
+  end subroutine
+
+  subroutine write_diagnostics(directory)
+    use effectiveness, only: cylindrical_first_order_fvm_eta, cylindrical_effectiveness
+    character(*), intent(in) :: directory
+    integer :: unit, j
+    real(dp) :: phi, analytical, numerical
+    open(newunit=unit, file=directory//'/thiele_diagnostic.csv', status='replace', action='write')
+    write(unit,'(a)') 'phi,eta_analytical,eta_fvm_200,relative_error'
+    do j=0,79
+      phi=10.0_dp**(-3.0_dp+5.0_dp*j/79.0_dp)
+      analytical=cylindrical_effectiveness(phi)
+      numerical=cylindrical_first_order_fvm_eta(phi,200)
+      write(unit,'(es24.16e3,3(",",es24.16e3))') phi,analytical,numerical,abs(numerical-analytical)/analytical
+    end do
+    close(unit)
+  end subroutine
 end module output_io

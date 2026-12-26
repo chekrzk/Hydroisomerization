@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+!.env.dev.example
+bin/
+*.exe
+*.test
+coverage.out
+!go.mod

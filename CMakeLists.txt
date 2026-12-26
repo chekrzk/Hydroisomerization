@@ -19,6 +19,7 @@ set(HYDROISO_CORE_SOURCES
   src/pellet/effectiveness.f90
   src/io/config.f90
   src/io/output.f90
+  src/io/cli.f90
 )
 
 add_library(hydroiso_core STATIC ${HYDROISO_CORE_SOURCES})

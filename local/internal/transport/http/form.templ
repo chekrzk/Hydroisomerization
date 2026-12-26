@@ -1,0 +1,51 @@
+package http
+
+import (
+	"fmt"
+	"github.com/chekrzk/Hydroisomerization/local/internal/domain"
+)
+
+templ field(label, name string, value any, step string) {
+	<label>
+		{ label }
+		<input type="number" name={ name } step={ step } value={ fmt.Sprint(value) } required/>
+	</label>
+}
+
+templ simulationForm(p domain.Params) {
+	<form id="simulation">
+		<h2>Параметры гранулы</h2>
+		<label>Имя расчёта<input name="Name" value={ p.Name } maxlength="64" required/></label>
+		<div class="grid">
+			@field("Температура, °C", "TemperatureC", p.TemperatureC, "any")
+			@field("Давление, МПа", "PressureMPa", p.PressureMPa, "any")
+			@field("Радиус, мм", "RadiusMM", p.RadiusMM, "any")
+			@field("Ячейки", "Cells", p.Cells, "1")
+			@field("Пористость", "Porosity", p.Porosity, "any")
+			@field("Извилистость", "Tortuosity", p.Tortuosity, "any")
+			@field("Доля н-C₁₆", "C16", p.C16, "any")
+			@field("Доля H₂", "H2", p.H2, "any")
+		</div>
+		<label>
+			Диффузия
+			<select name="Diffusion">
+				<option value="liquid_molecular" selected?={ p.Diffusion=="liquid_molecular" }>В жидкости</option>
+				<option value="knudsen" selected?={ p.Diffusion=="knudsen" }>Кнудсеновская · газ</option>
+			</select>
+		</label>
+		@timeControls(p)
+		<button type="submit">Запустить расчёт →</button>
+		<output id="message" role="status"></output>
+	</form>
+}
+
+templ timeControls(p domain.Params) {
+	<h3>Время и интегрирование</h3>
+	<div class="grid">
+		@field("До, с", "End", p.End, "any")
+		@field("Макс. шаг CVODE, с", "MaxStep", p.MaxStep, "any")
+		<label>Сохранять по<select id="sampling"><option value="Interval">Интервалу</option><option value="Points">Числу точек</option></select></label>
+		@field("Интервал, с", "Interval", p.Interval, "any")
+		@field("Число точек", "Points", 101, "1")
+	</div>
+}
