@@ -3,6 +3,14 @@
 Поэтапная математическая и программная модель гидроизомеризации
 н-гексадекана на пористом цилиндрическом катализаторе Pt/SAPO-11.
 
+## Структура проекта
+
+- [Go](Go/) — локальный веб-интерфейс, CLI и скрипты сборки.
+- [Fortran-ComputingCore](Fortran-ComputingCore/) — вычислительное ядро. Сборку описывает корневой [CMakeLists.txt](CMakeLists.txt), тесты лежат в [tests/fortran](tests/fortran/).
+- [python-webApi](python-webApi/) — прежний интерфейс Streamlit и скрипты для воспроизведения расчётов.
+- `LaTex/` — локальные материалы статьи. В старых примерах запуска из рукописи используйте путь `python-webApi/run_v1.py`.
+- `build/fortran-release` и `build/fortran-debug` — отдельные каталоги сборки ядра для Go и Python. Готовое приложение находится в `build/Hydroiso`.
+
 ## Локальное приложение Hydroiso для Windows
 
 Основной интерфейс и командная строка работают на Go. Модель рассчитывает Fortran с CVODE. Для готовой сборки достаточно распаковать папку Hydroiso и открыть `Hydroiso.exe`. В браузере откроется локальная страница. Для остановки нажмите Ctrl+C в консоли.
@@ -10,7 +18,7 @@
 Разработка с автоматической генерацией Templ и перезапуском Go из корня проекта
 
 ```powershell
-.\local\dev.ps1
+.\Go\dev.ps1
 ```
 
 Откройте `http://127.0.0.1:9993`. После перезапуска обновите страницу. При пересборке активные расчёты режима разработки прерываются.
@@ -18,13 +26,26 @@
 Сборка и обычный запуск на `http://127.0.0.1:9992` из корня проекта в PowerShell
 
 ```powershell
-.\local\build.ps1 -Generate -Package
+.\Go\build.ps1 -Generate -Package
 .\build\Hydroiso\Hydroiso.exe
 ```
 
-Для работы с исходным `config.yaml` и существующей историей `results` после сборки запустите `local\start-project.cmd`. По умолчанию отдельная сборка хранит результаты в `%LOCALAPPDATA%\Hydroiso\results`.
+Для работы с исходным `config.yaml` и существующей историей `results` после сборки запустите `Go\start-project.cmd`. По умолчанию отдельная сборка хранит результаты в `%LOCALAPPDATA%\Hydroiso\results`.
 
-[Инструкция по интерфейсу, CLI, переменным окружения, локальному API и сборке](local/README.md)
+[Инструкция по интерфейсу, CLI, переменным окружения, локальному API и сборке](Go/README.md)
+
+## Выбор модели в Hydroiso
+
+В форме выберите V1 (исходная модель) или V2.1 (внешняя плёнка). В CLI из корня проекта доступны обе версии.
+
+```powershell
+.\Go\start-project.cmd run --model V1 --run-name reference
+.\Go\start-project.cmd run --model V2.1 --km 1e-5 --run-name film
+```
+
+[Настройка коэффициентов по компонентам, API и новые таблицы V2.1](Go/README.md#внешний-массоперенос-в-v21). В примере kₘ задан в м/с для исследования чувствительности. Прежние скрипты Python работают с V1.
+
+В группе «Производительность» доступны скорость и накопленный расход н-C₁₆, а также поток целевых изомеров. Для сравнения двух запусков выберите второй в поле «Сравнить с расчётом». Ряды сохраняются в `performance.csv`. [Единицы, знаки и восстановление старых таблиц](Go/README.md#производительность-и-сравнение-v1-и-v21).
 
 ## V1: внутренняя диффузия в грануле
 
@@ -62,23 +83,24 @@ RESULTS ARE NOT EXPERIMENTALLY VALIDATED
 Требуется MSYS2 UCRT64 с GNU Fortran, CMake, Ninja и SUNDIALS.
 
 ```powershell
-cmake -S . -B build -G Ninja `
+$env:Path = "C:\msys64\ucrt64\bin;$env:Path"
+cmake -S . -B build/fortran-debug -G Ninja `
   -DCMAKE_BUILD_TYPE=Debug `
   -DCMAKE_PREFIX_PATH=C:/msys64/ucrt64
-cmake --build build
-ctest --test-dir build --output-on-failure
+cmake --build build/fortran-debug
+ctest --test-dir build/fortran-debug --output-on-failure
 ```
 
 ## Запуск
 
 ```powershell
-python python/run_v1.py config.yaml
+python python-webApi/run_v1.py config.yaml
 ```
 
 Изменение одного или нескольких параметров без редактирования YAML:
 
 ```powershell
-python python/run_v1.py config.yaml `
+python python-webApi/run_v1.py config.yaml `
   --set conditions.temperature.value=613.15 `
   --set pellet.radius.value=1.0e-3
 ```
@@ -89,13 +111,13 @@ python python/run_v1.py config.yaml `
 Проверка сеточной сходимости:
 
 ```powershell
-python python/run_v1.py config.yaml --grid-convergence
+python python-webApi/run_v1.py config.yaml --grid-convergence
 ```
 
 Python-тесты:
 
 ```powershell
-python -m unittest discover -s python/tests -v
+python -m unittest discover -s python-webApi/tests -v
 ```
 
 ## Результаты
@@ -122,7 +144,7 @@ python -m unittest discover -s python/tests -v
 
 ```powershell
 python -m pip install -r requirements.txt
-python -m streamlit run python/web_app.py
+python -m streamlit run python-webApi/web_app.py
 ```
 
 Вкладка «Новый расчёт» меняет основные физические и численные параметры, включая
@@ -138,7 +160,7 @@ python -m streamlit run python/web_app.py
 Основные параметры доступны как явные ключи (универсальный `--set` также оставлен):
 
 ```powershell
-python python/run_v1.py config.yaml --skip-build `
+python python-webApi/run_v1.py config.yaml --skip-build `
   --run-name radius_075 --temperature-c 320 --pressure-mpa 3 `
   --radius-mm 0.75 --radial-cells 100 --t-end 3600 --output-points 121
 ```
@@ -146,7 +168,7 @@ python python/run_v1.py config.yaml --skip-build `
 Декартово произведение наборов параметров для автоматизированных прогонов:
 
 ```powershell
-python python/sweep_v1.py config.yaml `
+python python-webApi/sweep_v1.py config.yaml `
   --parameter pellet.radius.value=0.00025,0.0005,0.001 `
   --parameter conditions.temperature.value=573.15,593.15 `
   --name-prefix radius_temperature

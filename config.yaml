@@ -8,6 +8,10 @@
 
 schema_version: "1.0"
 model_version: V1
+# Go / Fortran. При model_version: V2.1 граничное условие задаёт плёнка.
+# Одно число либо 15 чисел по порядку C1–C15. Пример для изучения чувствительности.
+external_transfer:
+  km_m_s: [1.0e-5]  # м/с, демонстрационное значение, не измерено
 run_mode: demo
 run_name: article_320C_demo
 description: >-
@@ -336,7 +340,7 @@ diffusion:
     C15: {value: 0.0, unit: m^2/s, <<: *calculated}
 
 bulk:
-  boundary_condition: fixed_surface_concentration
+  boundary_condition: fixed_surface_concentration  # только V1
   composition_input: mole_fraction
   mole_fractions:
     C1: 0.07

@@ -1,0 +1,33 @@
+package http
+
+import (
+	"github.com/chekrzk/Hydroisomerization/Go/internal/domain"
+	"github.com/chekrzk/Hydroisomerization/Go/internal/version"
+)
+
+templ Dashboard(p domain.Params, jobs []domain.Job) {
+	<!DOCTYPE html>
+	<html lang="ru">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<link rel="icon" href="data:,"/>
+			<title>Hydroiso · Расчёты</title>
+			<link rel="stylesheet" href="/static/style.css"/>
+			<script defer src="/static/plotly-basic.min.js"></script>
+			<script defer src="/static/app.js"></script>
+		</head>
+		<body>
+			<header><strong><span>◉</span> Hydroiso</strong><small>v{ version.Number } · V1 / V2.1 · Pt/SAPO-11</small><span class="local">● Локальный режим</span></header>
+			<main>
+				<aside>@simulationForm(p)</aside>
+				<section>
+					<div class="bar"><h1>Гидроизомеризация</h1><small>Демо · без экспериментальной валидации</small></div>
+					@history(jobs)
+					@results()
+					<div id="empty">Выберите расчёт из истории или задайте параметры и запустите модель.</div>
+				</section>
+			</main>
+		</body>
+	</html>
+}

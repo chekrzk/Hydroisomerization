@@ -5,21 +5,22 @@ option(HYDROISO_ENABLE_TESTS "Build V1 tests" ON)
 find_package(SUNDIALS REQUIRED COMPONENTS cvode nvecserial sunmatrixdense sunlinsoldense)
 
 set(HYDROISO_CORE_SOURCES
-  src/kinds.f90
-  src/constants.f90
-  src/model_types.f90
-  src/chemistry/species.f90
-  src/chemistry/stoichiometry.f90
-  src/chemistry/arrhenius.f90
-  src/chemistry/kinetics.f90
-  src/transport/knudsen.f90
-  src/transport/liquid_diffusion.f90
-  src/numerics/fvm_1d.f90
-  src/pellet/pellet_1d.f90
-  src/pellet/effectiveness.f90
-  src/io/config.f90
-  src/io/output.f90
-  src/io/cli.f90
+  Fortran-ComputingCore/kinds.f90
+  Fortran-ComputingCore/constants.f90
+  Fortran-ComputingCore/model_types.f90
+  Fortran-ComputingCore/chemistry/species.f90
+  Fortran-ComputingCore/chemistry/stoichiometry.f90
+  Fortran-ComputingCore/chemistry/arrhenius.f90
+  Fortran-ComputingCore/chemistry/kinetics.f90
+  Fortran-ComputingCore/transport/film.f90
+  Fortran-ComputingCore/transport/knudsen.f90
+  Fortran-ComputingCore/transport/liquid_diffusion.f90
+  Fortran-ComputingCore/numerics/fvm_1d.f90
+  Fortran-ComputingCore/pellet/pellet_1d.f90
+  Fortran-ComputingCore/pellet/effectiveness.f90
+  Fortran-ComputingCore/io/config.f90
+  Fortran-ComputingCore/io/output.f90
+  Fortran-ComputingCore/io/cli.f90
 )
 
 add_library(hydroiso_core STATIC ${HYDROISO_CORE_SOURCES})
@@ -31,8 +32,8 @@ target_compile_options(hydroiso_core PRIVATE
 )
 
 add_library(hydroiso_cvode STATIC
-  src/numerics/solver_api.f90
-  src/numerics/cvode_backend.f90
+  Fortran-ComputingCore/numerics/solver_api.f90
+  Fortran-ComputingCore/numerics/cvode_backend.f90
 )
 set_target_properties(hydroiso_cvode PROPERTIES
   Fortran_MODULE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/modules"
@@ -46,7 +47,7 @@ target_link_libraries(hydroiso_cvode PUBLIC
   SUNDIALS::fsunlinsoldense_mod_shared
 )
 
-add_executable(hydroiso_v1 src/main.f90)
+add_executable(hydroiso_v1 Fortran-ComputingCore/main.f90)
 target_include_directories(hydroiso_v1 PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/modules")
 target_link_libraries(hydroiso_v1 PRIVATE hydroiso_cvode)
 
