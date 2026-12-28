@@ -3,7 +3,10 @@ module cvode_backend
   use kinds, only: dp, i8
   use model_types, only: simulation_config, solver_stats
   use solver_api, only: stiff_solver
-  use pellet_1d, only: pellet_rhs
+  use pellet_1d, only: pellet_rhs, surface_fluxes, pellet_mesh
+  use species, only: ns
+  use fsunmatrix_band_mod
+  use fsunlinsol_band_mod
   use fsundials_core_mod
   use fcvode_mod
   use fnvector_serial_mod
@@ -31,19 +34,30 @@ contains
     type(cvode_solver) :: solver
     integer(c_int) :: ierr
     integer(c_int64_t) :: neq
+    integer(c_int64_t), parameter :: half_width = ns
+    type(c_funptr) :: rhs
 
     neq = int(size(state), c_int64_t)
     ierr = FSUNContext_Create(SUN_COMM_NULL, solver%context)
     call check_flag(ierr, 'FSUNContext_Create')
     solver%vector => FN_VMake_Serial(neq, state, solver%context)
     if (.not. associated(solver%vector)) error stop 'FN_VMake_Serial failed.'
-    solver%matrix => FSUNDenseMatrix(neq, neq, solver%context)
-    if (.not. associated(solver%matrix)) error stop 'FSUNDenseMatrix failed.'
-    solver%linear_solver => FSUNLinSol_Dense(solver%vector, solver%matrix, solver%context)
-    if (.not. associated(solver%linear_solver)) error stop 'FSUNLinSol_Dense failed.'
+    if (cfg%band_solver) then
+      ! Local chemistry couples offsets up to ns-1, diffusion couples +/-ns.
+      solver%matrix => FSUNBandMatrix(neq, half_width, half_width, solver%context)
+      if (.not. associated(solver%matrix)) error stop 'FSUNBandMatrix failed.'
+      solver%linear_solver => FSUNLinSol_Band(solver%vector, solver%matrix, solver%context)
+      rhs = c_funloc(band_rhs_callback)
+    else
+      solver%matrix => FSUNDenseMatrix(neq, neq, solver%context)
+      if (.not. associated(solver%matrix)) error stop 'FSUNDenseMatrix failed.'
+      solver%linear_solver => FSUNLinSol_Dense(solver%vector, solver%matrix, solver%context)
+      rhs = c_funloc(rhs_callback)
+    end if
+    if (.not. associated(solver%linear_solver)) error stop 'SUNLinearSolver creation failed.'
     solver%memory = FCVodeCreate(CV_BDF, solver%context)
     if (.not. c_associated(solver%memory)) error stop 'FCVodeCreate failed.'
-    ierr = FCVodeInit(solver%memory, c_funloc(rhs_callback), cfg%t_start, solver%vector)
+    ierr = FCVodeInit(solver%memory, rhs, cfg%t_start, solver%vector)
     call check_flag(ierr, 'FCVodeInit')
     ierr = FCVodeSStolerances(solver%memory, cfg%rtol, cfg%atol)
     call check_flag(ierr, 'FCVodeSStolerances')
@@ -108,6 +122,24 @@ contains
     call pellet_rhs(y(:size(y)-1), f(:size(f)-1), f(size(f)))
     ierr = 0_c_int
   end function rhs_callback
+
+  integer(c_int) function band_rhs_callback(tn, sunvec_y, sunvec_f, user_data) result(ierr) bind(C)
+    real(c_double), value :: tn
+    type(N_Vector) :: sunvec_y, sunvec_f
+    type(c_ptr), value :: user_data
+    real(c_double), pointer :: y(:), f(:)
+    real(dp) :: flux(ns)
+    integer :: n
+    y => FN_VGetArrayPointer(sunvec_y)
+    f => FN_VGetArrayPointer(sunvec_f)
+    n = size(y)-1
+    call pellet_rhs(y(:n), f(:n))
+    ! Integrate net C1 inflow per volume. Only C1 of the last cell enters
+    ! this row (offset ns), unlike the spatially averaged chemical sink.
+    call surface_fluxes(y(:n), flux)
+    f(n+1) = -2.0_dp*flux(1)/pellet_mesh%radius
+    ierr = 0_c_int
+  end function band_rhs_callback
 
   subroutine check_flag(flag, name)
     integer(c_int), intent(in) :: flag

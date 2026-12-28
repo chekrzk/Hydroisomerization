@@ -1,0 +1,20 @@
+V1 2 serial/parallel identical, max abs dense vs band:
+profiles 2.022e-08
+averages 1.016e-08
+surface_fluxes 3.13e-14
+performance 2.754e-09
+V1 100 serial/parallel identical, max abs dense vs band:
+profiles 1.537e-08
+averages 6.638e-09
+surface_fluxes 2.127e-14
+performance 1.704e-09
+V2.1 2 serial/parallel identical, max abs dense vs band:
+profiles 1.725e-08
+averages 1.045e-08
+surface_fluxes 2.864e-14
+performance 3.284e-09
+V2.1 100 serial/parallel identical, max abs dense vs band:
+profiles 1.94e-08
+averages 1.011e-08
+surface_fluxes 2.89e-14
+performance 3.001e-09

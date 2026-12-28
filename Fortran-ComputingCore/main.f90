@@ -1,6 +1,7 @@
 program hydroiso_v1
   use, intrinsic :: iso_c_binding, only: c_double
-  use kinds, only: dp
+  use kinds, only: dp, i8
+  !$ use omp_lib, only: omp_get_num_threads
   use species, only: ns
   use model_types, only: simulation_config, solver_stats
   use cli, only: parse_arguments
@@ -30,7 +31,8 @@ program hydroiso_v1
   real(dp) :: derivative_average(ns), nu(ns,ns)
   real(dp) :: current_time, target_time, cmin
   real(c_double), allocatable, target :: solution(:)
-  real(c_double), pointer :: state(:), consumed
+  real(c_double), pointer :: state(:), integral
+  integer(i8) :: start_tick, stop_tick, tick_rate, solve_ticks
   real(dp), allocatable :: derivative_state(:)
   integer :: i, j, k, sample
   logical :: steady_converged, has_film
@@ -86,8 +88,8 @@ program hydroiso_v1
   ! Keep the extra ODE out of the steady-state and nonnegativity tests.
   allocate(solution(ns*cfg%nr+1))
   state => solution(:ns*cfg%nr)
-  consumed => solution(size(solution))
-  consumed = 0.0_dp
+  integral => solution(size(solution))
+  integral = 0.0_dp
   allocate(derivative_state(ns*cfg%nr))
   do j = 1, cfg%nr
     k = (j-1)*ns
@@ -105,10 +107,16 @@ program hydroiso_v1
   if (trim(cfg%simulation_mode) == 'steady') then
     cfg%t_end = cfg%steady_maximum_time
   end if
+  solve_ticks = 0_i8
   sample = 1
   target_time = min(cfg%t_start + cfg%output_interval, cfg%t_end)
   do while (current_time < cfg%t_end - 10.0_dp*epsilon(cfg%t_end))
+    if (cfg%benchmark) call system_clock(start_tick, tick_rate)
     call solver%advance(target_time, current_time)
+    if (cfg%benchmark) then
+      call system_clock(stop_tick)
+      solve_ticks = solve_ticks + stop_tick - start_tick
+    end if
     call validate_nonnegative(current_time)
     call calculate_observables()
     call write_current_snapshot(current_time)
@@ -128,6 +136,7 @@ program hydroiso_v1
   call write_statistics(trim(output_directory), stats, cmin)
   call solver%finalize()
   call close_outputs(files)
+  if (cfg%benchmark) call report_benchmark()
   if (action == 'simulate') call write_diagnostics(output_directory)
   write(*,'(a,i0)') 'CVODE steps: ', stats%steps
   write(*,'(a,es12.4)') 'Minimum concentration: ', cmin
@@ -139,6 +148,12 @@ program hydroiso_v1
 contains
   subroutine write_current_snapshot(time)
     real(dp), intent(in) :: time
+    real(dp) :: consumed
+    consumed = integral
+    if (cfg%band_solver .and. time > cfg%t_start) then
+      ! Cylindrical material balance: chemical sink = net inflow - change in inventory.
+      consumed = integral + (cfg%c_initial(1) - average(1))
+    end if
     call write_snapshot(files, time, pellet_mesh, state, average, average_rates, surface_rates, flux, &
                         average_sources, balance_residuals, consumed)
     if (has_film) then
@@ -146,6 +161,32 @@ contains
       call write_film_snapshot(files,time,surface,-flux/cfg%km,average_rates,bulk_rates)
     end if
   end subroutine write_current_snapshot
+
+  subroutine report_benchmark()
+    integer :: threads, repeats, iter
+    integer(i8) :: t0, t1
+    real(dp) :: sink
+    threads = 0
+    !$omp parallel
+    !$omp single
+    !$ threads = omp_get_num_threads()
+    !$omp end single
+    !$omp end parallel
+    ! Time just the cell loop on the final state, separately from CVODE and CSV.
+    repeats = max(64, 250000/cfg%nr)
+    call system_clock(t0)
+    do iter = 1, repeats
+      if (cfg%band_solver) then
+        call pellet_rhs(state, derivative_state)
+      else
+        call pellet_rhs(state, derivative_state, sink)
+      end if
+    end do
+    call system_clock(t1)
+    write(*,'(a,i0)') 'omp_threads=', threads
+    write(*,'(a,f16.9)') 'solve_s=', real(solve_ticks,dp)/real(tick_rate,dp)
+    write(*,'(a,f16.6)') 'rhs_us=', 1.0e6_dp*real(t1-t0,dp)/real(tick_rate,dp)/repeats
+  end subroutine report_benchmark
 
   subroutine calculate_observables()
     call volume_average_concentration(state, average)

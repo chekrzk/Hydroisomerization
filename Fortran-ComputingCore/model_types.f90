@@ -7,6 +7,8 @@ module model_types
   integer, parameter :: ns_cfg = 15
 
   type :: simulation_config
+    logical :: band_solver = .false.
+    logical :: benchmark = .false.
     character(len=16) :: model_version = 'V1'
     real(dp) :: km(ns_cfg) = 0.0_dp
     character(len=32) :: run_mode = 'demo'

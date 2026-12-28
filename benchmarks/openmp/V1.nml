@@ -1,0 +1,37 @@
+&simulation
+ run_mode = 'demo'
+ run_name = 'V1_320C_R1.5mm'
+ simulation_mode = 'transient'
+ diffusion_model = 'liquid_molecular'
+ temperature = 593.15
+ pressure = 3e+06
+ nr = 100
+ radius = 0.0015
+ porosity = 0.43502824858757055
+ tortuosity = 3
+ pore_radius = 2.6923076923076917e-09
+ diffusivity_reference_temperature = 564
+ solvent_viscosity_reference = 0.0002016262758004325
+ solvent_viscosity = 0.00016652026829289362
+ acid_activity = 1
+ concentration_reference = 608.3066090109216
+ t_start = 0
+ t_end = 3600
+ output_interval = 5
+ max_step = 15
+ rtol = 1e-09
+ atol = 1e-12
+ initial_step = 1e-06
+ max_steps = 100000
+ negative_warning = 1e-11
+ negative_error = 1e-08
+ molar_mass = 0.22644, 0.22644, 0.22644, 0.002016, 0.05812, 0.14229, 0.22443, 0.22544, 0.22544, 0.22544, 0.05611, 0.14128, 0.22443, 0.22443, 0.14027
+ bulk_diffusivity_reference = 9e-09, 9e-09, 9e-09, 7.24e-08, 1.8e-08, 1.15e-08, 9.1e-09, 9e-09, 9e-09, 9e-09, 1.8e-08, 1.15e-08, 9.1e-09, 9.1e-09, 1.15e-08
+ c_bulk = 42.58146263076452, 0, 0, 565.7251463801572, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+ c_initial = 42.58146263076452, 0, 0, 565.7251463801572, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+ ln_k0_forward = 45.58, 47.39, 37.17, 29.66, 44.64, 44.01, 33.25, 43.65, 46.68, 44.81, 48.41, 21.62, 33.93, 45, 33.06
+ activation_forward = 218404.80000000002, 219660, 167778.4, 139327.19999999998, 215057.6, 210873.6, 168196.80000000002, 213384, 202505.6, 203760.80000000002, 248529.6, 115478.40000000001, 151879.19999999998, 217149.6, 146858.4
+ ln_k0_reverse = 76.85, 0.01, 6.82, 2.32, 10.58, 0, 0, 0, 77.23, 2.58, 0, 0, 43.82, 66.27, 0
+ activation_reverse = 346435.2, 5020.8, 43513.6, 6694.400000000001, 58994.4, 0, 0, 0, 373212.8, 10878.4, 0, 0, 211710.4, 333046.39999999997, 0
+ reversible = .true., .true., .true., .true., .true., .false., .false., .false., .true., .true., .false., .false., .true., .true., .false.
+/

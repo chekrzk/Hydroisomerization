@@ -2,7 +2,9 @@ cmake_minimum_required(VERSION 3.25)
 project(hydroisomerization_v1 VERSION 0.1.0 LANGUAGES C Fortran)
 
 option(HYDROISO_ENABLE_TESTS "Build V1 tests" ON)
-find_package(SUNDIALS REQUIRED COMPONENTS cvode nvecserial sunmatrixdense sunlinsoldense)
+option(HYDROISO_OPENMP "Parallelize the pellet RHS over radial cells" OFF)
+find_package(SUNDIALS REQUIRED COMPONENTS cvode nvecserial sunmatrixdense sunlinsoldense
+             sunmatrixband sunlinsolband)
 
 set(HYDROISO_CORE_SOURCES
   Fortran-ComputingCore/kinds.f90
@@ -31,6 +33,11 @@ target_compile_options(hydroiso_core PRIVATE
   $<$<COMPILE_LANGUAGE:Fortran>:-Wall;-Wextra;-Wimplicit-interface;-fcheck=all;-fbacktrace>
 )
 
+if(HYDROISO_OPENMP)
+  find_package(OpenMP REQUIRED COMPONENTS Fortran)
+  target_link_libraries(hydroiso_core PUBLIC OpenMP::OpenMP_Fortran)
+endif()
+
 add_library(hydroiso_cvode STATIC
   Fortran-ComputingCore/numerics/solver_api.f90
   Fortran-ComputingCore/numerics/cvode_backend.f90
@@ -45,6 +52,8 @@ target_link_libraries(hydroiso_cvode PUBLIC
   SUNDIALS::fnvecserial_mod_shared
   SUNDIALS::fsunmatrixdense_mod_shared
   SUNDIALS::fsunlinsoldense_mod_shared
+  SUNDIALS::fsunmatrixband_mod_shared
+  SUNDIALS::fsunlinsolband_mod_shared
 )
 
 add_executable(hydroiso_v1 Fortran-ComputingCore/main.f90)

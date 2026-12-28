@@ -48,6 +48,7 @@ contains
     case('--help','-h')
       print '(a)', 'hydroiso_v1 simulate --config case.nml --output DIR [options]', &
         '  --radius-mm N --porosity N --tortuosity N --radial-cells N --t-end N --output-interval N --max-step N', &
+        '  --linear-solver dense|band (default dense) --benchmark on|off (default off)', &
         '  --model V1|V2.1 --km N (uniform film coefficient in m/s for V2.1)', &
         'hydroiso_v1 arrhenius --config case.nml --temperature-c N', &
         'hydroiso_v1 diffusion --config case.nml --output DIR [--porosity N --tortuosity N]', &
@@ -87,6 +88,12 @@ contains
         case default
           if (action/='simulate') call fail('Unknown diffusion option: '//key)
           select case(key)
+          case('--linear-solver')
+            if (value/='dense'.and.value/='band') call fail('Expected dense or band')
+            cfg%band_solver=value=='band'
+          case('--benchmark')
+            if (value/='on'.and.value/='off') call fail('Expected on or off')
+            cfg%benchmark=value=='on'
           case('--model')
             if (value/='V1'.and.value/='V2.1') call fail('Expected V1 or V2.1')
             cfg%model_version=value

@@ -51,6 +51,7 @@ contains
     integer :: i, j, k
     dc_flat = 0.0_dp
     integrated_source = 0.0_dp
+    !$omp parallel do schedule(static) private(k,i,c_cell,source,flux_in,flux_out) reduction(+:integrated_source)
     do j = 1, pellet_mesh%n
       k = (j-1)*ns
       c_cell = c_flat(k+1:k+ns)
@@ -83,6 +84,7 @@ contains
         dc_flat(k+i) = (flux_in + flux_out) / pellet_mesh%volume(j) + source(i)
       end do
     end do
+    !$omp end parallel do
     if (present(consumption)) consumption = -integrated_source/sum(pellet_mesh%volume)
   end subroutine pellet_rhs
 

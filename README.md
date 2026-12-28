@@ -5,6 +5,8 @@
 
 ## Структура проекта
 
+- [Исследование OpenMP](benchmarks/openmp/README.md) — ленточный решатель, замеры на разных сетках и сценарий повторения.
+
 - [Go](Go/) — локальный веб-интерфейс, CLI и скрипты сборки.
 - [Fortran-ComputingCore](Fortran-ComputingCore/) — вычислительное ядро. Сборку описывает корневой [CMakeLists.txt](CMakeLists.txt), тесты лежат в [tests/fortran](tests/fortran/).
 - [python-webApi](python-webApi/) — прежний интерфейс Streamlit и скрипты для воспроизведения расчётов.
